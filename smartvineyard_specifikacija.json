@@ -1,0 +1,653 @@
+{
+  "project": {
+    "name": "SmartVineyard",
+    "description": "Inteligentni informacioni sistem za pracenje i upravljanje vinogradima",
+    "data_policy": {
+      "external_api": false,
+      "data_source": "synthetic_generator",
+      "label": "synthetic",
+      "notice": "Svi meteoroloski i senzorski podaci su simulirani i nijesu stvarna mjerenja."
+    },
+    "timezone": "Europe/Podgorica"
+  },
+  "generator_config": {
+    "period_days": 180,
+    "weather_interval_minutes": 60,
+    "sensor_interval_minutes": 30,
+    "weather_model": "seasonal",
+    "random_seed": 42,
+    "default_location_profile": "podgorica_zeta",
+    "generate_weather": true,
+    "generate_sensor_measurements": true,
+    "generate_alerts": true,
+    "generate_demo_activities": true,
+    "reproducible": true
+  },
+  "location_profiles": {
+    "podgorica_zeta": {
+      "description": "Sinteticki sezonski profil za demonstraciju uslova u okolini Podgorice i Zete; nije zvanicna klimatska normala.",
+      "seasonal_temperature_c": {
+        "winter": {
+          "min": 1,
+          "max": 13,
+          "mean": 7
+        },
+        "spring": {
+          "min": 7,
+          "max": 23,
+          "mean": 15
+        },
+        "summer": {
+          "min": 18,
+          "max": 36,
+          "mean": 27
+        },
+        "autumn": {
+          "min": 9,
+          "max": 25,
+          "mean": 16
+        }
+      },
+      "seasonal_rain_probability_per_hour": {
+        "winter": 0.12,
+        "spring": 0.09,
+        "summer": 0.035,
+        "autumn": 0.11
+      },
+      "seasonal_humidity_percent": {
+        "winter": {
+          "min": 55,
+          "max": 95
+        },
+        "spring": {
+          "min": 40,
+          "max": 90
+        },
+        "summer": {
+          "min": 25,
+          "max": 80
+        },
+        "autumn": {
+          "min": 45,
+          "max": 95
+        }
+      },
+      "wind_speed_kmh": {
+        "min": 0,
+        "max": 45
+      },
+      "pressure_hpa": {
+        "min": 985,
+        "max": 1035
+      }
+    }
+  },
+  "generation_algorithms": {
+    "weather": {
+      "frequency": "hourly",
+      "temperature": {
+        "formula": "seasonal_baseline + diurnal_component + random_noise",
+        "diurnal_component": "sinusoidal_daily_cycle",
+        "noise": {
+          "distribution": "normal",
+          "standard_deviation_c": 1.5
+        },
+        "bounds_c": [
+          -10,
+          45
+        ]
+      },
+      "air_humidity": {
+        "depends_on": [
+          "season",
+          "hour_of_day",
+          "air_temperature",
+          "precipitation"
+        ],
+        "rules": [
+          "Relativna vlaznost uglavnom opada kada temperatura raste tokom dana.",
+          "Relativna vlaznost uglavnom raste nocu.",
+          "Tokom padavina i neposredno nakon njih relativna vlaznost je povecana."
+        ],
+        "bounds_percent": [
+          15,
+          100
+        ]
+      },
+      "precipitation": {
+        "frequency": "hourly_amount",
+        "model": "seasonal_markov_chain",
+        "rules": [
+          "Vjerovatnoca padavina zavisi od godisnjeg doba.",
+          "Ako je prethodni sat bio kisni, povecava se vjerovatnoca nastavka padavina.",
+          "Ako je prethodni sat bio suv, veca je vjerovatnoca da ostane suv.",
+          "Kolicina padavina mora biti nenegativna."
+        ],
+        "bounds_mm_per_hour": [
+          0,
+          35
+        ]
+      },
+      "wind": {
+        "model": "temporally_correlated_random_walk",
+        "speed_bounds_kmh": [
+          0,
+          100
+        ],
+        "direction_bounds_degrees": [
+          0,
+          359
+        ]
+      },
+      "pressure": {
+        "model": "slow_temporal_variation",
+        "bounds_hpa": [
+          950,
+          1050
+        ]
+      }
+    },
+    "soil_moisture": {
+      "frequency": "every_30_minutes",
+      "model": "soil_water_balance",
+      "formula": "previous_moisture + effective_rainfall + irrigation_input - evapotranspiration_loss - drainage_loss + sensor_noise",
+      "inputs": [
+        "previous_soil_moisture",
+        "hourly_precipitation",
+        "irrigation_activity",
+        "air_temperature",
+        "air_humidity",
+        "wind_speed",
+        "soil_type",
+        "soil_water_capacity",
+        "sensor_depth"
+      ],
+      "rules": [
+        "Padavine povecavaju vlaznost u skladu sa faktorom infiltracije.",
+        "Navodnjavanje povecava vlaznost u skladu sa unesenom kolicinom vode i povrsinom parcele.",
+        "Visoka temperatura i vjetar povecavaju gubitak vode.",
+        "Duzi period bez padavina postepeno smanjuje vlaznost.",
+        "Promjene moraju biti postepene i vremenski povezane."
+      ],
+      "bounds_percent": [
+        0,
+        100
+      ],
+      "initial_value_percent_range": [
+        25,
+        45
+      ],
+      "sensor_noise_standard_deviation": 0.25
+    },
+    "soil_temperature": {
+      "frequency": "every_30_minutes",
+      "model": "exponential_lag",
+      "formula": "previous_soil_temperature + k * (air_temperature - previous_soil_temperature) + noise",
+      "parameters": {
+        "k": 0.08,
+        "noise_standard_deviation_c": 0.15
+      },
+      "rules": [
+        "Temperatura zemljista prati temperaturu vazduha sa vremenskim kasnjenjem.",
+        "Dublji senzori imaju manji koeficijent k i sporije promjene."
+      ],
+      "bounds_c": [
+        -5,
+        45
+      ]
+    },
+    "time_alignment": {
+      "weather_interval_minutes": 60,
+      "sensor_interval_minutes": 30,
+      "weather_lookup": "use_latest_weather_record_at_or_before_sensor_timestamp",
+      "rain_distribution": "distribute_hourly_rainfall_across_two_30_minute_steps"
+    }
+  },
+  "database": {
+    "engine_recommendation": "PostgreSQL",
+    "prototype_alternative": "SQLite",
+    "tables": {
+      "uloge": {
+        "columns": {
+          "id": "SERIAL PRIMARY KEY",
+          "naziv": "VARCHAR(50) UNIQUE NOT NULL"
+        }
+      },
+      "korisnici": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "ime": "VARCHAR(100) NOT NULL",
+          "prezime": "VARCHAR(100) NOT NULL",
+          "email": "VARCHAR(255) UNIQUE NOT NULL",
+          "password_hash": "TEXT NOT NULL",
+          "uloga_id": "INTEGER REFERENCES uloge(id)",
+          "aktivan": "BOOLEAN DEFAULT TRUE"
+        }
+      },
+      "vinogradi": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "naziv": "VARCHAR(150) NOT NULL",
+          "lokacija": "VARCHAR(255)",
+          "povrsina_ha": "NUMERIC(10,2)"
+        }
+      },
+      "parcele": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "vinograd_id": "BIGINT REFERENCES vinogradi(id)",
+          "naziv": "VARCHAR(100) NOT NULL",
+          "povrsina_ha": "NUMERIC(10,2)",
+          "sorta": "VARCHAR(100)",
+          "tip_zemljista": "VARCHAR(100)",
+          "dubina_sloja_cm": "NUMERIC(6,2)",
+          "kapacitet_vode": "NUMERIC(8,2)"
+        }
+      },
+      "zaposleni_parcele": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "korisnik_id": "BIGINT REFERENCES korisnici(id)",
+          "parcela_id": "BIGINT REFERENCES parcele(id)",
+          "UNIQUE": [
+            "korisnik_id",
+            "parcela_id"
+          ]
+        }
+      },
+      "senzori": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "parcela_id": "BIGINT REFERENCES parcele(id)",
+          "tip_senzora": "VARCHAR(40) NOT NULL",
+          "naziv": "VARCHAR(100)",
+          "dubina_cm": "NUMERIC(6,2)",
+          "datum_postavljanja": "DATE",
+          "aktivan": "BOOLEAN DEFAULT TRUE"
+        },
+        "allowed_sensor_types": [
+          "soil_moisture",
+          "soil_temperature"
+        ]
+      },
+      "meteoroloski_podaci": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "vinograd_id": "BIGINT REFERENCES vinogradi(id)",
+          "vrijeme": "TIMESTAMPTZ NOT NULL",
+          "temperatura_c": "NUMERIC(5,2)",
+          "vlaznost_vazduha": "NUMERIC(5,2)",
+          "padavine_mm": "NUMERIC(7,2)",
+          "brzina_vjetra": "NUMERIC(6,2)",
+          "smjer_vjetra": "SMALLINT",
+          "pritisak_hpa": "NUMERIC(7,2)",
+          "izvor_podatka": "VARCHAR(30) DEFAULT 'synthetic'",
+          "UNIQUE": [
+            "vinograd_id",
+            "vrijeme"
+          ]
+        }
+      },
+      "senzorska_mjerenja": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "senzor_id": "BIGINT REFERENCES senzori(id)",
+          "vrijeme": "TIMESTAMPTZ NOT NULL",
+          "vrijednost": "NUMERIC(8,3) NOT NULL",
+          "jedinica": "VARCHAR(15) NOT NULL",
+          "status_mjerenja": "VARCHAR(30) DEFAULT 'valid'",
+          "UNIQUE": [
+            "senzor_id",
+            "vrijeme"
+          ]
+        }
+      },
+      "tipovi_aktivnosti": {
+        "columns": {
+          "id": "SERIAL PRIMARY KEY",
+          "naziv": "VARCHAR(100) UNIQUE NOT NULL",
+          "opis": "TEXT"
+        }
+      },
+      "aktivnosti": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "parcela_id": "BIGINT REFERENCES parcele(id)",
+          "korisnik_id": "BIGINT REFERENCES korisnici(id)",
+          "tip_aktivnosti_id": "INTEGER REFERENCES tipovi_aktivnosti(id)",
+          "datum": "TIMESTAMPTZ NOT NULL",
+          "napomena": "TEXT"
+        }
+      },
+      "navodnjavanje": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "aktivnost_id": "BIGINT UNIQUE REFERENCES aktivnosti(id)",
+          "kolicina_vode_l": "NUMERIC(12,2)",
+          "trajanje_min": "INTEGER",
+          "metod": "VARCHAR(100)"
+        }
+      },
+      "tretmani": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "aktivnost_id": "BIGINT UNIQUE REFERENCES aktivnosti(id)",
+          "naziv_sredstva": "VARCHAR(150)",
+          "kolicina": "NUMERIC(10,2)",
+          "jedinica": "VARCHAR(30)"
+        }
+      },
+      "fotografije": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "aktivnost_id": "BIGINT REFERENCES aktivnosti(id)",
+          "putanja": "TEXT NOT NULL",
+          "datum": "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"
+        }
+      },
+      "pravila_upozorenja": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "naziv": "VARCHAR(150) NOT NULL",
+          "tip": "VARCHAR(50) NOT NULL",
+          "prag": "NUMERIC(10,2)",
+          "jedinica": "VARCHAR(20)",
+          "trajanje_min": "INTEGER DEFAULT 0",
+          "nivo": "VARCHAR(20)",
+          "aktivno": "BOOLEAN DEFAULT TRUE"
+        }
+      },
+      "upozorenja": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "parcela_id": "BIGINT REFERENCES parcele(id)",
+          "pravilo_id": "BIGINT REFERENCES pravila_upozorenja(id)",
+          "vrijeme": "TIMESTAMPTZ NOT NULL",
+          "opis": "TEXT",
+          "nivo": "VARCHAR(20)",
+          "status": "VARCHAR(30) DEFAULT 'active'"
+        }
+      },
+      "berbe": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "parcela_id": "BIGINT REFERENCES parcele(id)",
+          "godina": "SMALLINT NOT NULL",
+          "datum": "DATE",
+          "kolicina_kg": "NUMERIC(12,2)",
+          "kvalitet": "VARCHAR(100)"
+        }
+      },
+      "evidencija_promjena": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "korisnik_id": "BIGINT REFERENCES korisnici(id)",
+          "tabela": "VARCHAR(100) NOT NULL",
+          "zapis_id": "BIGINT",
+          "akcija": "VARCHAR(30) NOT NULL",
+          "vrijeme": "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"
+        }
+      },
+      "generator_pokretanja": {
+        "columns": {
+          "id": "BIGSERIAL PRIMARY KEY",
+          "datum_pocetka": "TIMESTAMPTZ NOT NULL",
+          "datum_kraja": "TIMESTAMPTZ NOT NULL",
+          "seed": "BIGINT",
+          "verzija_modela": "VARCHAR(30)",
+          "status": "VARCHAR(30)",
+          "kreirano": "TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP"
+        }
+      }
+    },
+    "indexes": [
+      [
+        "meteoroloski_podaci",
+        [
+          "vinograd_id",
+          "vrijeme"
+        ]
+      ],
+      [
+        "senzorska_mjerenja",
+        [
+          "senzor_id",
+          "vrijeme"
+        ]
+      ],
+      [
+        "aktivnosti",
+        [
+          "parcela_id",
+          "datum"
+        ]
+      ],
+      [
+        "upozorenja",
+        [
+          "parcela_id",
+          "vrijeme"
+        ]
+      ]
+    ]
+  },
+  "relationships": [
+    {
+      "from": "vinogradi.id",
+      "to": "parcele.vinograd_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "parcele.id",
+      "to": "senzori.parcela_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "senzori.id",
+      "to": "senzorska_mjerenja.senzor_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "vinogradi.id",
+      "to": "meteoroloski_podaci.vinograd_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "parcele.id",
+      "to": "aktivnosti.parcela_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "aktivnosti.id",
+      "to": "navodnjavanje.aktivnost_id",
+      "type": "one_to_zero_or_one"
+    },
+    {
+      "from": "aktivnosti.id",
+      "to": "tretmani.aktivnost_id",
+      "type": "one_to_zero_or_one"
+    },
+    {
+      "from": "aktivnosti.id",
+      "to": "fotografije.aktivnost_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "parcele.id",
+      "to": "upozorenja.parcela_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "pravila_upozorenja.id",
+      "to": "upozorenja.pravilo_id",
+      "type": "one_to_many"
+    },
+    {
+      "from": "korisnici.id",
+      "to": "aktivnosti.korisnik_id",
+      "type": "one_to_many"
+    }
+  ],
+  "validation_rules": {
+    "weather": {
+      "temperature_c": [
+        -10,
+        45
+      ],
+      "air_humidity_percent": [
+        15,
+        100
+      ],
+      "precipitation_mm_per_hour": [
+        0,
+        35
+      ],
+      "wind_speed_kmh": [
+        0,
+        100
+      ],
+      "wind_direction_degrees": [
+        0,
+        359
+      ],
+      "pressure_hpa": [
+        950,
+        1050
+      ]
+    },
+    "sensors": {
+      "soil_moisture_percent": [
+        0,
+        100
+      ],
+      "soil_temperature_c": [
+        -5,
+        45
+      ],
+      "expected_measurements_per_sensor_per_day": 48
+    },
+    "consistency": [
+      "Soil moisture cannot increase sharply without rainfall or irrigation.",
+      "Soil moisture cannot decrease sharply without water loss.",
+      "Soil temperature changes more slowly than air temperature.",
+      "Weather records must be chronological.",
+      "Use the latest weather record at or before each sensor timestamp.",
+      "Do not create duplicate sensor or weather timestamps."
+    ]
+  },
+  "alert_rules_defaults": [
+    {
+      "name": "Niska vlaznost zemljista",
+      "type": "soil_moisture_below",
+      "threshold": 20,
+      "unit": "%",
+      "duration_minutes": 0,
+      "level": "warning",
+      "enabled": true,
+      "note": "Demonstracioni prag; potvrditi sa agronomom."
+    },
+    {
+      "name": "Dugotrajna susa",
+      "type": "soil_moisture_below_without_rain",
+      "threshold": 25,
+      "unit": "%",
+      "duration_minutes": 720,
+      "level": "warning",
+      "enabled": true,
+      "note": "Demonstracioni prag; potvrditi sa agronomom."
+    },
+    {
+      "name": "Visoka temperatura vazduha",
+      "type": "air_temperature_above",
+      "threshold": 35,
+      "unit": "C",
+      "duration_minutes": 0,
+      "level": "info",
+      "enabled": true,
+      "note": "Demonstracioni prag; potvrditi sa agronomom."
+    },
+    {
+      "name": "Nema senzorskih podataka",
+      "type": "sensor_data_missing",
+      "threshold": 2,
+      "unit": "hours",
+      "duration_minutes": 120,
+      "level": "technical",
+      "enabled": true
+    }
+  ],
+  "demo_seed_data": {
+    "roles": [
+      "Administrator",
+      "Menadzer vinograda",
+      "Agronom",
+      "Zaposleni",
+      "Tehnicar"
+    ],
+    "vineyards": [
+      {
+        "name": "Cemovsko polje",
+        "location": "Podgorica, Crna Gora"
+      },
+      {
+        "name": "Zeta",
+        "location": "Zeta, Crna Gora"
+      },
+      {
+        "name": "Podgorica",
+        "location": "Podgorica, Crna Gora"
+      }
+    ],
+    "grape_varieties": [
+      "Vranac",
+      "Kratosija",
+      "Krstac",
+      "Zizak",
+      "Chardonnay",
+      "Sauvignon Blanc",
+      "Merlot",
+      "Cabernet Sauvignon"
+    ],
+    "soil_types": [
+      "ilovasto",
+      "glinovito",
+      "pjeskovito-ilovasto"
+    ],
+    "activity_types": [
+      "Navodnjavanje",
+      "Tretman",
+      "Orezivanje",
+      "Odrzavanje",
+      "Kontrola vinograda",
+      "Berba"
+    ],
+    "suggested_demo_volume": {
+      "vineyards": 3,
+      "parcels": 20,
+      "users": 25,
+      "sensors": 50,
+      "activities": 500,
+      "alerts": "100-150",
+      "weather_days": 180
+    }
+  },
+  "application_modules": [
+    "Autentifikacija i korisnicke uloge",
+    "Pregled vinograda i parcela",
+    "Meteoroloski pregled",
+    "Senzorska mjerenja",
+    "Evidencija aktivnosti",
+    "Navodnjavanje",
+    "Upozorenja i preporuke",
+    "Grafici i izvjestaji",
+    "Berbe i prinosi",
+    "Evidencija promjena"
+  ],
+  "implementation_notes": [
+    "Generator treba prvo da kreira osnovne podatke, zatim meteoroloske podatke, demonstracione aktivnosti, senzorska mjerenja i upozorenja.",
+    "Aktivnosti navodnjavanja moraju biti dostupne prije generisanja senzorskih mjerenja kako bi njihov uticaj bio uracunat.",
+    "Za svako pokretanje sacuvati seed i verziju modela.",
+    "Pragovi upozorenja su podesivi i nijesu agronomski validirane preporuke.",
+    "Sinteticki podaci se u korisnickom interfejsu moraju oznaciti kao demonstracioni."
+  ]
+}
