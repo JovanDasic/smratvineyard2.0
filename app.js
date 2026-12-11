@@ -39,7 +39,7 @@ function generisi(spec, sada = new Date()) {
   const D = { pocetak, sati, korak, koraka, vr };
 
   // korisnici (lozinka za sve: DEMO_LOZINKA)
-  const imena = ['Marko Vuković', 'Ana Popović', 'Nikola Radović', 'Jelena Đukanović', 'Stefan Kovačević', 'Milica Bošković',
+  const imena = ['Jovan Dašić', 'Nikolina Maraš', 'Nikola Radović', 'Jelena Đukanović', 'Stefan Kovačević', 'Milica Bošković',
     'Luka Perović', 'Ivana Šćekić', 'Petar Vujović', 'Tamara Lakić', 'Vuk Raičević', 'Maja Pejović', 'Đorđe Ivanović',
     'Sara Mijatović', 'Filip Bulatović', 'Teodora Nikolić', 'Danilo Kaluđerović', 'Andrea Vučinić', 'Milan Jovanović',
     'Katarina Marković', 'Igor Rakočević', 'Nina Đurović', 'Bojan Vukčević', 'Jovana Radulović', 'Aleksa Šoć'];
